@@ -72,7 +72,7 @@ install_atomic() {
     mv -f "${_dst}.tmp.$$" "$_dst"
 }
 
-for f in index.html style.css app.js qrcode.js; do
+for f in index.html style.css app.js i18n.js qrcode.js; do
     install_atomic "$UNPACK/frontend/$f" "/data/usr/www/$f" 644
 done
 install_atomic "$UNPACK/LICENSE" "/data/usr/www/LICENSE" 644

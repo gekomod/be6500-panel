@@ -39,14 +39,16 @@ mkdir -p "$STAGE/frontend" "$STAGE/backend" "$STAGE/system/central-hub"
 "$ROOT_DIR/scripts/minify.sh" "$ROOT_DIR/frontend/index.html" "$STAGE/frontend/index.html"
 "$ROOT_DIR/scripts/minify.sh" "$ROOT_DIR/frontend/style.css"  "$STAGE/frontend/style.css"
 "$ROOT_DIR/scripts/minify.sh" "$ROOT_DIR/frontend/app.js"     "$STAGE/frontend/app.js"
+"$ROOT_DIR/scripts/minify.sh" "$ROOT_DIR/frontend/i18n.js"   "$STAGE/frontend/i18n.js"
 cp "$ROOT_DIR/frontend/qrcode.js" "$STAGE/frontend/qrcode.js"
 
 if command -v node >/dev/null 2>&1; then
     node --check "$STAGE/frontend/app.js"
-    echo "  ✓ 压缩后 app.js node --check OK"
+    node --check "$STAGE/frontend/i18n.js"
+    echo "  ✓ 压缩后 app.js / i18n.js node --check OK"
 fi
 
-ASSET_VER=$(cat "$STAGE/frontend/app.js" "$STAGE/frontend/style.css" "$STAGE/frontend/qrcode.js" | shasum | cut -c1-8)
+ASSET_VER=$(cat "$STAGE/frontend/app.js" "$STAGE/frontend/i18n.js" "$STAGE/frontend/style.css" "$STAGE/frontend/qrcode.js" | shasum | cut -c1-8)
 sed -i.bak "s/__ASSET_VER__/$ASSET_VER/g" "$STAGE/frontend/index.html"
 rm -f "$STAGE/frontend/index.html.bak"
 if grep -q "__ASSET_VER__" "$STAGE/frontend/index.html"; then

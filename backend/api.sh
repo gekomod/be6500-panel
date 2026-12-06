@@ -6754,6 +6754,104 @@ firewall_get)
     '
     ;;
 
+
+dmz_get)
+    out_json
+    TYPE=$(uci -q get firewall.be6500_dmz 2>/dev/null)
+    if [ "$TYPE" = "redirect" ]; then
+        ENABLED=$(uci -q get firewall.be6500_dmz.enabled 2>/dev/null)
+        DEST_IP=$(uci -q get firewall.be6500_dmz.dest_ip 2>/dev/null)
+        NAME=$(uci -q get firewall.be6500_dmz.name 2>/dev/null)
+        [ "$NAME" = "BE6500 DMZ Host" ] || { printf '{"ok":false,"error":"firewall.be6500_dmz 配置段属于其他防火墙规则，拒绝修改"}'; exit 0; }
+        [ "$ENABLED" = "0" ] && ENABLED=false || ENABLED=true
+        printf '{"supported":true,"configured":true,"enabled":%s,"ip":"%s","name":"%s"}' \
+            "$ENABLED" "$(printf '%s' "$DEST_IP" | jesc)" "$(printf '%s' "$NAME" | jesc)"
+    elif [ -n "$TYPE" ]; then
+        printf '{"ok":false,"error":"Sekcja firewall.be6500_dmz jest zajęta przez inną konfigurację"}'
+    else
+        printf '{"supported":true,"configured":false,"enabled":false,"ip":"","name":""}'
+    fi
+    ;;
+
+dmz_set)
+    IP=$(P ip)
+    _is_ip4 "$IP" || err "IPv4 地址无效"
+    LAN_IP=$(uci -q get network.lan.ipaddr 2>/dev/null)
+    LAN_MASK=$(uci -q get network.lan.netmask 2>/dev/null)
+    _is_ip4 "$LAN_IP" && _is_ip4 "$LAN_MASK" || err "无法读取有效的 LAN 子网"
+    # Require a usable host address in the configured LAN subnet (contiguous netmask).
+    printf '%s\n' "$IP" "$LAN_IP" "$LAN_MASK" | awk -F. '
+        function band(a,b, r,p) {
+            r=0; p=1
+            while (a>0 || b>0) {
+                if (a%2==1 && b%2==1) r+=p
+                a=int(a/2); b=int(b/2); p*=2
+            }
+            return r
+        }
+        NR==1 { split($0,ip,"."); next }
+        NR==2 { split($0,lan,"."); next }
+        NR==3 {
+            split($0,mask,"."); seen_zero=0; host_zero=1; host_all=1
+            for (i=1;i<=4;i++) {
+                for (b=7;b>=0;b--) {
+                    bit=int(mask[i]/(2^b))%2
+                    if (bit==0) seen_zero=1
+                    else if (seen_zero) bad=1
+                }
+                if (band(ip[i],mask[i]) != band(lan[i],mask[i])) bad=1
+                host=band(ip[i],255-mask[i])
+                if (host!=0) host_zero=0
+                if (host!=(255-mask[i])) host_all=0
+            }
+            if (bad || host_zero || host_all) exit 1
+        }
+        END { if (NR!=3 || bad || host_zero || host_all) exit 1 }
+    ' || err "DMZ 地址必须是 LAN 子网中的有效主机地址"
+    [ "$IP" != "$LAN_IP" ] || err "DMZ 地址不能与路由器 LAN 地址相同"
+    # Dedicated section: do not overwrite any user-defined firewall redirect.
+    TYPE=$(uci -q get firewall.be6500_dmz 2>/dev/null)
+    [ -z "$TYPE" ] || [ "$TYPE" = "redirect" ] || err "firewall.be6500_dmz 配置段已被其他规则占用"
+    if [ "$TYPE" = "redirect" ] && [ "$(uci -q get firewall.be6500_dmz.name 2>/dev/null)" != "BE6500 DMZ Host" ]; then
+        err "Sekcja be6500_dmz należy do innej reguły — nie zostanie zmieniona"
+    fi
+    uci set firewall.be6500_dmz=redirect 2>/dev/null || err "无法创建 DMZ 规则"
+    uci set firewall.be6500_dmz.name='BE6500 DMZ Host'
+    # Intentionally omit src_dport/dest_port: OpenWrt DNAT matches every inbound port
+    # and preserves the destination port, which is the expected DMZ-host behavior.
+    uci set firewall.be6500_dmz.src='wan'
+    uci set firewall.be6500_dmz.dest='lan'
+    uci set firewall.be6500_dmz.dest_ip="$IP"
+    uci set firewall.be6500_dmz.proto='all'
+    uci set firewall.be6500_dmz.family='ipv4'
+    uci set firewall.be6500_dmz.target='DNAT'
+    uci set firewall.be6500_dmz.reflection='0'
+    uci set firewall.be6500_dmz.enabled='1'
+    if ! _uccommit firewall || [ "$(uci -q get firewall.be6500_dmz.dest_ip 2>/dev/null)" != "$IP" ]; then
+        _ucundo firewall
+        err "DMZ 保存失败，已恢复原防火墙配置"
+    fi
+    rm -f "$_UCSNAP_T" 2>/dev/null
+    /etc/init.d/firewall reload >/dev/null 2>&1 &
+    out_json
+    printf '{"ok":true,"enabled":true,"ip":"%s"}' "$IP"
+    ;;
+
+dmz_disable)
+    TYPE=$(uci -q get firewall.be6500_dmz 2>/dev/null)
+    [ "$TYPE" = "redirect" ] || err "DMZ 尚未配置"
+    [ "$(uci -q get firewall.be6500_dmz.name 2>/dev/null)" = "BE6500 DMZ Host" ] || err "该规则不属于本面板，拒绝修改"
+    uci set firewall.be6500_dmz.enabled='0' 2>/dev/null || err "无法禁用 DMZ"
+    if ! _uccommit firewall || [ "$(uci -q get firewall.be6500_dmz.enabled 2>/dev/null)" != "0" ]; then
+        _ucundo firewall
+        err "DMZ 禁用失败，已恢复原防火墙配置"
+    fi
+    rm -f "$_UCSNAP_T" 2>/dev/null
+    /etc/init.d/firewall reload >/dev/null 2>&1 &
+    out_json
+    printf '{"ok":true,"enabled":false}'
+    ;;
+
 *) _SEG_HIT=0 ;;
 esac; _SEG_RC=$?; [ "$_SEG_HIT" = 1 ] && exit "$_SEG_RC"
 _SEG_HIT=1

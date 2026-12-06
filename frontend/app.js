@@ -201,6 +201,7 @@ const MODULE_TITLES = Object.assign(Object.create(null), {
   mihub: '小米中枢拆包',
   mwan3: '双 WAN 分流',
   network: '接口与无线',
+  dmz: 'DMZ 主机',
   vlan: 'VLAN / WAN',
   ports: '网口 VLAN',
   netif: '网络接口',
@@ -825,7 +826,7 @@ MODULES.mwan3 = async () => {
       <div class="row" style="margin-bottom:8px">
         <span>当前: <code>${d.default_policy}</code></span>
         <span>Sticky:
-          <span class="tag ${d.sticky ? 'ok' : 'warn'}">${d.sticky ? '启用' : '关闭'}</span>
+          <span class="tag ${d.sticky ? 'ok' : 'warn'}">${d.sticky ? '启用' : '已关闭'}</span>
         </span>
         ${d.sticky ? `<span>超时: ${d.sticky_timeout}s</span>` : ''}
       </div>
@@ -4410,6 +4411,42 @@ window.wizardApplyRecommended = async () => {
   }
 };
 
+// ============ 模块: DMZ 主机 ============
+MODULES.dmz = async () => {
+  const ver = currentModuleVer();
+  $('#content').innerHTML = `<h1>🛡️ DMZ 主机 <span class="right"><button class="ghost icon-only" onclick="loadModule('dmz')" title="刷新">↻</button></span></h1>
+    <div class="hint danger"><strong>安全提示：</strong>DMZ 会将来自互联网、未被其他规则处理的入站连接全部转发到指定 LAN 设备。该设备将直接暴露在公网侧，请勿用于普通电脑或设备；优先使用单端口转发。建议为目标设备设置固定 DHCP 地址并启用本机防火墙。</div>
+    <div id="dmz-body"><div class="loading"><span class="spinner"></span>读取 DMZ 配置...</div></div>`;
+  let d;
+  try { d = await api('dmz_get'); } catch (e) {
+    if (currentModuleVer() !== ver) return;
+    const el = $('#dmz-body'); if (el) el.innerHTML = `<div class="hint danger">读取失败：${escapeHtml(e.message)}</div>`;
+    return;
+  }
+  if (currentModuleVer() !== ver) return;
+  if (d.ok === false || d.supported === false) { $('#dmz-body').innerHTML = `<div class="hint danger">${escapeHtml(d.error || '当前固件不支持 DMZ 配置。')}</div>`; return; }
+  const enabled = !!(d.configured && d.enabled);
+  $('#dmz-body').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><div class="label">状态 DMZ</div><strong>${enabled ? '已启用' : d.configured ? '已配置，当前关闭' : '未配置'}</strong></div><span class="tag ${enabled ? 'bad' : 'muted'}">${enabled ? '公网暴露' : '关闭'}</span></div>
+    <label class="label" for="dmz-ip" style="display:block;margin-top:18px">LAN 设备 IPv4 地址</label>
+    <input id="dmz-ip" type="text" inputmode="decimal" autocomplete="off" placeholder="192.168.31.100" value="${escapeHtml(d.ip || '')}" style="max-width:320px">
+    <p class="muted small" style="margin-top:8px">规则将保存为独立的 firewall.be6500_dmz 配置段，不会修改其他端口转发规则。</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:14px"><button class="green" onclick="dmzSave()">保存并启用 DMZ</button>${d.configured ? `<button class="warn" onclick="dmzDisable()" ${enabled ? '' : 'disabled'}>关闭 DMZ</button>` : ''}</div></div>
+    <div class="hint"><strong>重要：</strong>DMZ 不等同于普通端口转发。启用后，该设备上的服务可能会暴露给互联网扫描和攻击。</div>`;
+};
+
+window.dmzSave = async () => {
+  const input = $('#dmz-ip'); const ip = input ? input.value.trim() : ''; const parts = ip.split('.');
+  if (parts.length !== 4 || parts.some(p => !/^(0|[1-9]\d{0,2})$/.test(p) || Number(p) > 255) || ip === '0.0.0.0' || ip === '255.255.255.255') { toast('请输入有效的 LAN 设备 IPv4 地址。', 'err'); return; }
+  const confirmMessage = '为以下设备启用 DMZ：' + ip + '?\n\n所有未被其他规则处理的互联网入站连接都将转发到该设备。这会增加安全风险。';
+  const translatedConfirm = window.BE6500I18n ? window.BE6500I18n.t(confirmMessage) : confirmMessage;
+  if (!confirm(translatedConfirm)) return;
+  try { const r = await api('dmz_set', { ip }); if (!r.ok) { toast(r.error || '启用 DMZ 失败。', 'err'); return; } toast('DMZ 已为以下设备启用：' + ip, 'ok'); loadModule('dmz'); } catch (e) { toast('DMZ 错误：' + e.message, 'err'); }
+};
+window.dmzDisable = async () => {
+  const confirmMessage = '确定关闭 DMZ 吗？规则将保留，但不会生效。';
+  if (!confirm(window.BE6500I18n ? window.BE6500I18n.t(confirmMessage) : confirmMessage)) return;
+  try { const r = await api('dmz_disable'); if (!r.ok) { toast(r.error || '关闭 DMZ 失败。', 'err'); return; } toast('DMZ 已关闭。', 'ok'); loadModule('dmz'); } catch (e) { toast('DMZ 错误：' + e.message, 'err'); }
+};
 // ============ 模块: 网络接口（只读 / Round 98）============
 // 列出 UCI 所有 interface section 的配置 + 运行时状态（MAC/MTU/state/RX/TX/实际 IP）
 MODULES.netif = async () => {

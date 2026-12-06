@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css?v=__ASSET_VER__">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <script src="qrcode.js?v=__ASSET_VER__" defer></script>
+<script src="i18n.js?v=__ASSET_VER__"></script>
 </head>
 <body>
 
@@ -64,7 +65,7 @@
       </form>
       <div id="login-err"></div>
       <div class="login-hint">密码继承自路由器系统，本面板从不存储</div>
-      <div class="copyright-note">© 2026 Elvin Li (@elvin-li) · 保留所有权利，禁止修改源码或衍生分发</div>
+      <div class="copyright-note">© 2026 Elvin Li (@elvin-li) · 保留所有权利</div>
     </div>
   </div>
 </section>
@@ -91,6 +92,7 @@
       <div class="nav-section">网络</div>
       <a href="#mwan3" data-m="mwan3"><svg class="i"><use href="#i-mwan3"/></svg><span>双 WAN 分流</span></a>
       <a href="#network" data-m="network"><svg class="i"><use href="#i-vlan"/></svg><span>接口与无线</span></a>
+      <a href="#dmz" data-m="dmz"><svg class="i"><use href="#i-lock"/></svg><span>DMZ 主机</span></a>
       <a href="#wg" data-m="wg"><svg class="i"><use href="#i-wg"/></svg><span>WireGuard</span></a>
       <a href="#ddns" data-m="ddns"><svg class="i"><use href="#i-ddns"/></svg><span>DDNS</span></a>
 
@@ -104,7 +106,7 @@
         <button class="ghost icon-only" onclick="cycleTheme()" id="theme-btn" title="切换亮暗（系统/暗/亮）"><svg class="i-md"><use href="#i-theme"/></svg></button>
         <button onclick="doLogout()" style="flex:1"><svg class="i-md"><use href="#i-logout"/></svg> 退出登录</button>
       </div>
-      <div class="copyright-note sidebar-copy">© 2026 Elvin Li (@elvin-li)<br>保留所有权利 · 禁止修改</div>
+      <div class="copyright-note sidebar-copy">© 2026 Elvin Li (@elvin-li)<br>保留所有权利</div>
     </div>
   </aside>
   <main class="main" aria-live="polite">

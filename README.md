@@ -96,6 +96,14 @@ curl -fsSL https://raw.githubusercontent.com/elvin-li/be6500-panel/main/uninstal
 
 ---
 
+## 🌐 多语言界面
+
+面板支持简体中文、English 和 Polski。语言可在登录页或侧边栏底部切换，选择保存在浏览器本地；首次访问按浏览器语言自动选择（不支持的语言回退到中文）。翻译运行时由 `frontend/i18n.js` 提供，动态渲染的模块内容也会在 DOM 更新后应用词条。中文仍是源语言；目前未覆盖的文本会保留中文。
+
+## 🛡️ DMZ 主机
+
+网络菜单新增 DMZ 主机管理：可查看状态、设置 LAN 目标 IPv4、启用或停用 DMZ。规则使用独立的 `firewall.be6500_dmz` UCI section，不覆盖其他端口转发规则；目标地址必须属于当前 LAN 子网。启用 DMZ 会将未被其他规则处理的入站连接全部转发到目标设备，存在明显安全风险。优先使用单端口转发，并为目标设备设置 DHCP 保留地址及本机防火墙。
+
 ## 🔐 安全与持久化设计
 
 - **零明文密码**：登录直接通过 `openssl passwd` 比对 `/etc/shadow` 的 root hash，绝不修改或存储系统密码；Cookie/Bearer Token 为 40 位随机 hex，4 小时自动过期。
