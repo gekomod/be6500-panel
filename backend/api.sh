@@ -6755,8 +6755,48 @@ firewall_get)
     ;;
 
 
+
 dmz_get)
     out_json
+    # Xiaomi BE6500 原生 DMZ 使用 firewall.dmz (TCP) + firewall.dmzudp (UDP)。
+    # 先读取原生规则，不能只检查本面板自己的 be6500_dmz section。
+    TCP_TYPE=$(uci -q get firewall.dmz 2>/dev/null)
+    UDP_TYPE=$(uci -q get firewall.dmzudp 2>/dev/null)
+    if [ "$TCP_TYPE" = "redirect" ] || [ "$UDP_TYPE" = "redirect" ]; then
+        [ "$TCP_TYPE" = "redirect" ] && [ "$UDP_TYPE" = "redirect" ] || {
+            printf '{"ok":false,"error":"检测到不完整的 Xiaomi DMZ TCP/UDP 规则，拒绝自动修改"}'
+            exit 0
+        }
+        TCP_IP=$(uci -q get firewall.dmz.dest_ip 2>/dev/null)
+        UDP_IP=$(uci -q get firewall.dmzudp.dest_ip 2>/dev/null)
+        TCP_ENABLED=$(uci -q get firewall.dmz.enabled 2>/dev/null)
+        UDP_ENABLED=$(uci -q get firewall.dmzudp.enabled 2>/dev/null)
+        TCP_SRC=$(uci -q get firewall.dmz.src 2>/dev/null)
+        UDP_SRC=$(uci -q get firewall.dmzudp.src 2>/dev/null)
+        TCP_DEST=$(uci -q get firewall.dmz.dest 2>/dev/null)
+        UDP_DEST=$(uci -q get firewall.dmzudp.dest 2>/dev/null)
+        TCP_PROTO=$(uci -q get firewall.dmz.proto 2>/dev/null)
+        UDP_PROTO=$(uci -q get firewall.dmzudp.proto 2>/dev/null)
+        TCP_TARGET=$(uci -q get firewall.dmz.target 2>/dev/null)
+        UDP_TARGET=$(uci -q get firewall.dmzudp.target 2>/dev/null)
+        [ -n "$TCP_IP" ] && [ "$TCP_IP" = "$UDP_IP" ] &&
+        [ "$TCP_SRC" = "wan" ] && [ "$UDP_SRC" = "wan" ] &&
+        [ "$TCP_DEST" = "lan" ] && [ "$UDP_DEST" = "lan" ] &&
+        [ "$TCP_PROTO" = "tcp" ] && [ "$UDP_PROTO" = "udp" ] &&
+        [ "$TCP_TARGET" = "DNAT" ] && [ "$UDP_TARGET" = "DNAT" ] || {
+            printf '{"ok":false,"error":"检测到 Xiaomi DMZ 规则，但其配置不一致；为安全起见不自动修改"}'
+            exit 0
+        }
+        if [ "$TCP_ENABLED" = "0" ] || [ "$UDP_ENABLED" = "0" ]; then
+            ENABLED=false
+        else
+            ENABLED=true
+        fi
+        printf '{"supported":true,"configured":true,"enabled":%s,"ip":"%s","name":"Xiaomi DMZ","source":"xiaomi"}' \
+            "$ENABLED" "$(printf '%s' "$TCP_IP" | jesc)"
+        exit 0
+    fi
+
     TYPE=$(uci -q get firewall.be6500_dmz 2>/dev/null)
     if [ "$TYPE" = "redirect" ]; then
         ENABLED=$(uci -q get firewall.be6500_dmz.enabled 2>/dev/null)
@@ -6764,12 +6804,12 @@ dmz_get)
         NAME=$(uci -q get firewall.be6500_dmz.name 2>/dev/null)
         [ "$NAME" = "BE6500 DMZ Host" ] || { printf '{"ok":false,"error":"firewall.be6500_dmz 配置段属于其他防火墙规则，拒绝修改"}'; exit 0; }
         [ "$ENABLED" = "0" ] && ENABLED=false || ENABLED=true
-        printf '{"supported":true,"configured":true,"enabled":%s,"ip":"%s","name":"%s"}' \
+        printf '{"supported":true,"configured":true,"enabled":%s,"ip":"%s","name":"%s","source":"panel"}' \
             "$ENABLED" "$(printf '%s' "$DEST_IP" | jesc)" "$(printf '%s' "$NAME" | jesc)"
     elif [ -n "$TYPE" ]; then
         printf '{"ok":false,"error":"Sekcja firewall.be6500_dmz jest zajęta przez inną konfigurację"}'
     else
-        printf '{"supported":true,"configured":false,"enabled":false,"ip":"","name":""}'
+        printf '{"supported":true,"configured":false,"enabled":false,"ip":"","name":"","source":"none"}'
     fi
     ;;
 
@@ -6779,7 +6819,6 @@ dmz_set)
     LAN_IP=$(uci -q get network.lan.ipaddr 2>/dev/null)
     LAN_MASK=$(uci -q get network.lan.netmask 2>/dev/null)
     _is_ip4 "$LAN_IP" && _is_ip4 "$LAN_MASK" || err "无法读取有效的 LAN 子网"
-    # Require a usable host address in the configured LAN subnet (contiguous netmask).
     printf '%s\n' "$IP" "$LAN_IP" "$LAN_MASK" | awk -F. '
         function band(a,b, r,p) {
             r=0; p=1
@@ -6809,7 +6848,36 @@ dmz_set)
         END { if (NR!=3 || bad || host_zero || host_all) exit 1 }
     ' || err "DMZ 地址必须是 LAN 子网中的有效主机地址"
     [ "$IP" != "$LAN_IP" ] || err "DMZ 地址不能与路由器 LAN 地址相同"
-    # Dedicated section: do not overwrite any user-defined firewall redirect.
+
+    # Prefer native Xiaomi DMZ rules when present; update both TCP and UDP
+    # destinations in place, preserving Xiaomi's other options (including UDP !67).
+    TCP_TYPE=$(uci -q get firewall.dmz 2>/dev/null)
+    UDP_TYPE=$(uci -q get firewall.dmzudp 2>/dev/null)
+    if [ "$TCP_TYPE" = "redirect" ] || [ "$UDP_TYPE" = "redirect" ]; then
+        [ "$TCP_TYPE" = "redirect" ] && [ "$UDP_TYPE" = "redirect" ] || err "检测到不完整的 Xiaomi DMZ 规则，拒绝修改"
+        [ "$(uci -q get firewall.dmz.src 2>/dev/null)" = "wan" ] &&
+        [ "$(uci -q get firewall.dmz.dest 2>/dev/null)" = "lan" ] &&
+        [ "$(uci -q get firewall.dmz.proto 2>/dev/null)" = "tcp" ] &&
+        [ "$(uci -q get firewall.dmz.target 2>/dev/null)" = "DNAT" ] &&
+        [ "$(uci -q get firewall.dmzudp.src 2>/dev/null)" = "wan" ] &&
+        [ "$(uci -q get firewall.dmzudp.dest 2>/dev/null)" = "lan" ] &&
+        [ "$(uci -q get firewall.dmzudp.proto 2>/dev/null)" = "udp" ] &&
+        [ "$(uci -q get firewall.dmzudp.target 2>/dev/null)" = "DNAT" ] || err "Xiaomi DMZ 规则结构不符合预期，拒绝修改"
+        uci set firewall.dmz.dest_ip="$IP"
+        uci set firewall.dmzudp.dest_ip="$IP"
+        if ! _uccommit firewall ||
+           [ "$(uci -q get firewall.dmz.dest_ip 2>/dev/null)" != "$IP" ] ||
+           [ "$(uci -q get firewall.dmzudp.dest_ip 2>/dev/null)" != "$IP" ]; then
+            _ucundo firewall
+            err "Xiaomi DMZ 保存失败，已恢复原防火墙配置"
+        fi
+        rm -f "$_UCSNAP_T" 2>/dev/null
+        /etc/init.d/firewall reload >/dev/null 2>&1 &
+        printf '{"ok":true,"enabled":true,"ip":"%s","source":"xiaomi"}' "$IP"
+        exit 0
+    fi
+
+    # Fallback for routers without Xiaomi's native DMZ sections.
     TYPE=$(uci -q get firewall.be6500_dmz 2>/dev/null)
     [ -z "$TYPE" ] || [ "$TYPE" = "redirect" ] || err "firewall.be6500_dmz 配置段已被其他规则占用"
     if [ "$TYPE" = "redirect" ] && [ "$(uci -q get firewall.be6500_dmz.name 2>/dev/null)" != "BE6500 DMZ Host" ]; then
@@ -6817,8 +6885,6 @@ dmz_set)
     fi
     uci set firewall.be6500_dmz=redirect 2>/dev/null || err "无法创建 DMZ 规则"
     uci set firewall.be6500_dmz.name='BE6500 DMZ Host'
-    # Intentionally omit src_dport/dest_port: OpenWrt DNAT matches every inbound port
-    # and preserves the destination port, which is the expected DMZ-host behavior.
     uci set firewall.be6500_dmz.src='wan'
     uci set firewall.be6500_dmz.dest='lan'
     uci set firewall.be6500_dmz.dest_ip="$IP"
@@ -6833,11 +6899,36 @@ dmz_set)
     fi
     rm -f "$_UCSNAP_T" 2>/dev/null
     /etc/init.d/firewall reload >/dev/null 2>&1 &
-    out_json
-    printf '{"ok":true,"enabled":true,"ip":"%s"}' "$IP"
+    printf '{"ok":true,"enabled":true,"ip":"%s","source":"panel"}' "$IP"
     ;;
 
 dmz_disable)
+    TCP_TYPE=$(uci -q get firewall.dmz 2>/dev/null)
+    UDP_TYPE=$(uci -q get firewall.dmzudp 2>/dev/null)
+    if [ "$TCP_TYPE" = "redirect" ] || [ "$UDP_TYPE" = "redirect" ]; then
+        [ "$TCP_TYPE" = "redirect" ] && [ "$UDP_TYPE" = "redirect" ] || err "检测到不完整的 Xiaomi DMZ 规则，拒绝禁用"
+        [ "$(uci -q get firewall.dmz.src 2>/dev/null)" = "wan" ] &&
+        [ "$(uci -q get firewall.dmz.dest 2>/dev/null)" = "lan" ] &&
+        [ "$(uci -q get firewall.dmz.proto 2>/dev/null)" = "tcp" ] &&
+        [ "$(uci -q get firewall.dmz.target 2>/dev/null)" = "DNAT" ] &&
+        [ "$(uci -q get firewall.dmzudp.src 2>/dev/null)" = "wan" ] &&
+        [ "$(uci -q get firewall.dmzudp.dest 2>/dev/null)" = "lan" ] &&
+        [ "$(uci -q get firewall.dmzudp.proto 2>/dev/null)" = "udp" ] &&
+        [ "$(uci -q get firewall.dmzudp.target 2>/dev/null)" = "DNAT" ] || err "Xiaomi DMZ 规则结构不符合预期，拒绝禁用"
+        uci set firewall.dmz.enabled='0'
+        uci set firewall.dmzudp.enabled='0'
+        if ! _uccommit firewall ||
+           [ "$(uci -q get firewall.dmz.enabled 2>/dev/null)" != "0" ] ||
+           [ "$(uci -q get firewall.dmzudp.enabled 2>/dev/null)" != "0" ]; then
+            _ucundo firewall
+            err "Xiaomi DMZ 禁用失败，已恢复原防火墙配置"
+        fi
+        rm -f "$_UCSNAP_T" 2>/dev/null
+        /etc/init.d/firewall reload >/dev/null 2>&1 &
+        printf '{"ok":true,"enabled":false,"source":"xiaomi"}'
+        exit 0
+    fi
+
     TYPE=$(uci -q get firewall.be6500_dmz 2>/dev/null)
     [ "$TYPE" = "redirect" ] || err "DMZ 尚未配置"
     [ "$(uci -q get firewall.be6500_dmz.name 2>/dev/null)" = "BE6500 DMZ Host" ] || err "该规则不属于本面板，拒绝修改"
@@ -6848,8 +6939,7 @@ dmz_disable)
     fi
     rm -f "$_UCSNAP_T" 2>/dev/null
     /etc/init.d/firewall reload >/dev/null 2>&1 &
-    out_json
-    printf '{"ok":true,"enabled":false}'
+    printf '{"ok":true,"enabled":false,"source":"panel"}'
     ;;
 
 *) _SEG_HIT=0 ;;
