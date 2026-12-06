@@ -4429,7 +4429,7 @@ MODULES.dmz = async () => {
   $('#dmz-body').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><div class="label">状态 DMZ</div><strong>${enabled ? '已启用' : d.configured ? '已配置，当前关闭' : '未配置'}</strong></div><span class="tag ${enabled ? 'bad' : 'muted'}">${enabled ? '公网暴露' : '关闭'}</span></div>
     <label class="label" for="dmz-ip" style="display:block;margin-top:18px">LAN 设备 IPv4 地址</label>
     <input id="dmz-ip" type="text" inputmode="decimal" autocomplete="off" placeholder="192.168.31.100" value="${escapeHtml(d.ip || '')}" style="max-width:320px">
-    <p class="muted small" style="margin-top:8px">规则将保存为独立的 firewall.be6500_dmz 配置段，不会修改其他端口转发规则。</p>
+    <p class="muted small" style="margin-top:8px">${d.source === 'xiaomi' ? '检测到小米原生 DMZ：将原位更新 TCP/UDP 规则，并保留现有选项（包括 UDP 67 端口排除）。' : '未检测到小米原生 DMZ：将创建面板专用规则。'}</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:14px"><button class="green" onclick="dmzSave()">保存并启用 DMZ</button>${d.configured ? `<button class="warn" onclick="dmzDisable()" ${enabled ? '' : 'disabled'}>关闭 DMZ</button>` : ''}</div></div>
     <div class="hint"><strong>重要：</strong>DMZ 不等同于普通端口转发。启用后，该设备上的服务可能会暴露给互联网扫描和攻击。</div>`;
 };
