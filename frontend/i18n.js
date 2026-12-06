@@ -668,6 +668,8 @@
       "进程不存在":"Process does not exist",
       "超过 500，可能在大量扫描或 P2P":"Over 500; possibly caused by heavy scanning or P2P",
       "可能是长连接服务":"May be a long-running connection service",
+      "task_id 不允许（仅 104/105/106/107/111/112/113/121）":"task_id is not allowed (only 104/105/106/107/111/112/113/121)",
+      "SYN_SENT 半开连接":"SYN_SENT half-open connections",
     },
     pl: {
       '路由器管理':'Zarządzanie routerem','BE6500 控制台':'Konsola BE6500',
@@ -1331,6 +1333,8 @@
       "进程不存在":"Proces nie istnieje",
       "超过 500，可能在大量扫描或 P2P":"Ponad 500; możliwe intensywne skanowanie lub P2P",
       "可能是长连接服务":"Może to być usługa utrzymująca długie połączenia",
+      "task_id 不允许（仅 104/105/106/107/111/112/113/121）":"task_id jest niedozwolony (dozwolone: 104/105/106/107/111/112/113/121)",
+      "SYN_SENT 半开连接":"Połączenia półotwarte SYN_SENT",
     }
   };
   const supported = ['zh-CN','en','pl'];
