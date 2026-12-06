@@ -6873,6 +6873,7 @@ dmz_set)
         fi
         rm -f "$_UCSNAP_T" 2>/dev/null
         /etc/init.d/firewall reload >/dev/null 2>&1 &
+        out_json
         printf '{"ok":true,"enabled":true,"ip":"%s","source":"xiaomi"}' "$IP"
         exit 0
     fi
@@ -6899,6 +6900,7 @@ dmz_set)
     fi
     rm -f "$_UCSNAP_T" 2>/dev/null
     /etc/init.d/firewall reload >/dev/null 2>&1 &
+    out_json
     printf '{"ok":true,"enabled":true,"ip":"%s","source":"panel"}' "$IP"
     ;;
 
@@ -6925,6 +6927,7 @@ dmz_disable)
         fi
         rm -f "$_UCSNAP_T" 2>/dev/null
         /etc/init.d/firewall reload >/dev/null 2>&1 &
+        out_json
         printf '{"ok":true,"enabled":false,"source":"xiaomi"}'
         exit 0
     fi
@@ -6939,6 +6942,7 @@ dmz_disable)
     fi
     rm -f "$_UCSNAP_T" 2>/dev/null
     /etc/init.d/firewall reload >/dev/null 2>&1 &
+    out_json
     printf '{"ok":true,"enabled":false,"source":"panel"}'
     ;;
 
